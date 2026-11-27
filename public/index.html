@@ -1,168 +1,186 @@
 <!doctype html>
 <html lang="ru">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Бебраграмм</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="/styles.css" />
-  </head>
-  <body>
-    <div id="authView" class="screen auth-screen">
-      <div class="auth-shell">
-        <section class="brand-panel card">
-          <div class="logo-wrap">
-            <div class="logo">🦫</div>
-            <div>
-              <p class="eyebrow">bebragram</p>
-              <h1>Бебраграмм</h1>
-            </div>
-          </div>
-          <p class="lead">
-            Бобровый мессенджер в стиле Telegram: вход, регистрация, диалоги, группы, каналы и служба поддержки.
-          </p>
-          <div class="feature-grid">
-            <div class="mini-card">
-              <span>⚡</span>
-              <strong>Реалтайм без ws</strong>
-              <p>SSE вместо WebSocket — проще для Render.</p>
-            </div>
-            <div class="mini-card">
-              <span>💬</span>
-              <strong>Чаты и каналы</strong>
-              <p>Личные диалоги, группы, каналы и support.</p>
-            </div>
-            <div class="mini-card">
-              <span>🪵</span>
-              <strong>Один сервер</strong>
-              <p>Фронт и API живут в одном Node-приложении.</p>
-            </div>
-          </div>
-        </section>
-
-        <section class="auth-forms card">
-          <div class="tabs">
-            <button class="tab active" data-tab="login">Вход</button>
-            <button class="tab" data-tab="register">Регистрация</button>
-          </div>
-
-          <form id="loginForm" class="form active">
-            <label>
-              Username
-              <input name="username" placeholder="beaver_king" required />
-            </label>
-            <label>
-              Пароль
-              <input type="password" name="password" placeholder="******" required />
-            </label>
-            <button class="primary-btn" type="submit">Войти</button>
-          </form>
-
-          <form id="registerForm" class="form">
-            <label>
-              Имя
-              <input name="displayName" placeholder="Бобер Бобрович" required />
-            </label>
-            <label>
-              Username
-              <input name="username" placeholder="bobr_top" required />
-            </label>
-            <label>
-              Пароль
-              <input type="password" name="password" placeholder="минимум 6 символов" required />
-            </label>
-            <button class="primary-btn" type="submit">Создать аккаунт</button>
-          </form>
-
-          <div id="authError" class="error-box hidden"></div>
-        </section>
-      </div>
-    </div>
-
-    <div id="appView" class="screen app-screen hidden">
-      <aside class="sidebar">
-        <div class="sidebar-top">
-          <div class="brand-inline">
-            <div class="logo small">🦫</div>
-            <div>
-              <p class="eyebrow">bebragram</p>
-              <strong>Бебраграмм</strong>
-            </div>
-          </div>
-          <div class="user-box">
-            <div>
-              <strong id="userName"></strong>
-              <p id="userTag"></p>
-            </div>
-            <button id="logoutBtn" class="ghost-btn">Выйти</button>
-          </div>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101116">
+  <meta name="description" content="BazaM — твои чаты, сообщества и звонки в одном месте.">
+  <title>BazaM — Messenger</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div id="authView" class="auth-screen">
+    <div class="auth-glow glow-one"></div><div class="auth-glow glow-two"></div>
+    <div class="auth-layout">
+      <section class="auth-brand">
+        <a class="brand-lockup" href="#"><span class="brand-mark">B<span>.</span></span><span class="brand-name">BazaM</span></a>
+        <div class="brand-copy">
+          <div class="eyebrow"><span class="live-dot"></span> YOUR SPACE TO CONNECT</div>
+          <h1>Связь, которая<br><em>объединяет.</em></h1>
+          <p>Общайся, создавай сообщества и оставайся на связи. Всё важное — в одном пространстве.</p>
         </div>
-
-        <div class="sidebar-actions">
-          <form id="dmForm" class="inline-form">
-            <input name="username" placeholder="Написать @username" />
-            <button type="submit">DM</button>
-          </form>
-
-          <form id="groupForm" class="inline-form">
-            <input name="title" placeholder="Новая группа" />
-            <button type="submit">Группа</button>
-          </form>
-
-          <form id="channelForm" class="inline-form">
-            <input name="title" placeholder="Новый канал" />
-            <button type="submit">Канал</button>
-          </form>
-
-          <button id="supportBtn" class="secondary-btn full">Открыть поддержку</button>
+        <div class="auth-feature-row">
+          <div class="auth-feature"><span class="feature-icon">◈</span><strong>Личные чаты</strong><small>Твои диалоги</small></div>
+          <div class="auth-feature"><span class="feature-icon">◎</span><strong>Сообщества</strong><small>Группы и каналы</small></div>
+          <div class="auth-feature"><span class="feature-icon">⌁</span><strong>Звонки</strong><small>Голос и видео</small></div>
         </div>
-
-        <div class="sidebar-section">
-          <div class="section-head">
-            <span>Мои чаты</span>
-            <button id="refreshBtn" class="link-btn">обновить</button>
-          </div>
-          <div id="chatList" class="chat-list"></div>
-        </div>
-
-        <div class="sidebar-section">
-          <div class="section-head">
-            <span>Открытые группы и каналы</span>
-          </div>
-          <div id="exploreList" class="explore-list"></div>
-        </div>
-      </aside>
-
-      <main class="chat-panel">
-        <header class="chat-header card">
-          <div>
-            <h2 id="chatTitle">Выбери чат</h2>
-            <p id="chatMeta">Слева твои диалоги, группы, каналы и служба поддержки.</p>
-          </div>
-          <div id="chatBadge" class="badge hidden"></div>
-        </header>
-
-        <section id="messages" class="messages card empty-state">
-          <div class="empty-content">
-            <div class="logo large">🦫</div>
-            <h3>Добро пожаловать в Бебраграмм</h3>
-            <p>Сначала зарегистрируйся или войди, затем открой чат слева.</p>
-          </div>
-        </section>
-
-        <form id="composer" class="composer card hidden">
-          <textarea name="body" rows="3" placeholder="Напиши сообщение..." required></textarea>
-          <div class="composer-bottom">
-            <small id="composerHint">Enter — новая строка, кнопка — отправка</small>
-            <button class="primary-btn" type="submit">Отправить</button>
-          </div>
+        <div class="auth-footer"><span>BAZAM MESSENGER</span><span>CONNECT YOUR WORLD</span></div>
+      </section>
+      <section class="auth-card">
+        <div class="auth-card-top"><span class="auth-card-mark">B.</span><span class="secure-label"><span></span> ЗАЩИЩЁННОЕ ПОДКЛЮЧЕНИЕ</span></div>
+        <div class="auth-heading"><h2>С возвращением</h2><p>Войди или создай аккаунт BazaM.</p></div>
+        <div class="auth-tabs"><button type="button" class="auth-tab active" data-auth-tab="login">Вход</button><button type="button" class="auth-tab" data-auth-tab="register">Регистрация</button></div>
+        <form id="loginForm" class="auth-form">
+          <label>Юзернейм<input name="username" autocomplete="username" placeholder="например, nek1t" required></label>
+          <label>Пароль<input type="password" name="password" autocomplete="current-password" placeholder="Твой пароль" required></label>
+          <button class="primary-btn auth-submit" type="submit">Войти в BazaM <span>↗</span></button>
         </form>
-      </main>
+        <form id="registerForm" class="auth-form hidden">
+          <label>Имя<input name="displayName" autocomplete="name" maxlength="40" placeholder="Как тебя называть?" required></label>
+          <label>Юзернейм<input name="username" autocomplete="username" maxlength="24" placeholder="латиница, цифры и _" required></label>
+          <label>Пароль<input type="password" name="password" autocomplete="new-password" minlength="8" placeholder="Минимум 8 символов" required></label>
+          <button class="primary-btn auth-submit" type="submit">Создать аккаунт <span>↗</span></button>
+        </form>
+        <div id="authError" class="error-box hidden"></div>
+        <p class="auth-terms">Продолжая, ты соглашаешься использовать BazaM уважительно и безопасно.</p>
+      </section>
     </div>
+  </div>
 
-    <div id="toast" class="toast hidden"></div>
-    <script src="/app.js" defer></script>
-  </body>
+  <div id="appView" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <a class="brand-lockup" href="#"><span class="brand-mark">B<span>.</span></span><span class="brand-name">BazaM</span></a>
+        <span class="version-pill">BETA</span>
+      </div>
+      <div class="profile-strip">
+        <button id="profileBtn" class="profile-button">
+          <span id="userAvatar" class="avatar avatar-small">B</span>
+          <span class="profile-ident"><strong id="userName">Пользователь</strong><small id="userTag">@username</small></span>
+          <span class="profile-edit">⌄</span>
+        </button>
+        <button id="logoutBtn" class="icon-button logout-button" title="Выйти">⇥</button>
+      </div>
+
+      <div class="sidebar-tools">
+        <button id="newChatBtn" class="new-chat-button"><span>＋</span> Новый диалог</button>
+        <div class="search-wrap"><span>⌕</span><input id="searchMessages" placeholder="Поиск по сообщениям" aria-label="Поиск по сообщениям"><kbd>↵</kbd></div>
+      </div>
+
+      <div class="list-heading"><span>ТВОИ ДИАЛОГИ</span><button id="refreshBtn" class="tiny-icon" title="Обновить">↻</button></div>
+      <div id="chatList" class="chat-list"></div>
+
+      <div class="community-heading">
+        <div class="list-heading"><span>СООБЩЕСТВА</span><span class="heading-line"></span></div>
+        <div class="create-row"><button id="createGroupBtn"><span>◎</span> Группа</button><button id="createChannelBtn"><span>◉</span> Канал</button></div>
+      </div>
+      <div id="exploreList" class="explore-list"></div>
+      <div class="sidebar-bottom">
+        <button id="supportBtn" class="support-button"><span>✦</span><span><strong>Центр поддержки</strong><small>Всегда на связи</small></span><b>↗</b></button>
+        <div class="sidebar-foot"><span class="status-pip"></span> Все системы работают <span class="foot-version">v1.0 beta</span></div>
+      </div>
+    </aside>
+
+    <main class="conversation">
+      <header class="conversation-header">
+        <div class="chat-heading">
+          <button id="backToChats" class="back-button" aria-label="Назад к чатам">‹</button>
+          <div id="chatAvatar" class="chat-avatar"><span class="avatar avatar-large">B</span></div>
+          <div class="chat-heading-copy"><div class="chat-title-line"><h1 id="chatTitle">BazaM</h1><span id="chatBadge" class="chat-badge hidden">MESSENGER</span></div><p id="chatSubtitle">Выбери диалог, чтобы начать общение</p></div>
+        </div>
+        <div id="chatActions" class="header-actions hidden">
+          <button id="audioCallBtn" class="header-action" title="Аудиозвонок"><span>⌕</span><small>Звонок</small></button>
+          <button id="videoCallBtn" class="header-action" title="Видеозвонок"><span>▣</span><small>Видео</small></button>
+          <button id="inviteBtn" class="header-action" title="Добавить участника"><span>＋</span><small>Участник</small></button>
+        </div>
+      </header>
+
+      <section id="messages" class="messages empty-state">
+        <div class="welcome-state"><div class="welcome-orb">B</div><h2>Твоя связь — без границ</h2><p>Личные сообщения, группы, каналы и звонки в одном месте.</p><span class="welcome-hint">BAZAM · STAY CONNECTED</span></div>
+      </section>
+
+      <form id="composer" class="composer hidden">
+        <div class="composer-box">
+          <textarea id="messageInput" name="body" rows="1" maxlength="4000" placeholder="Напиши сообщение..." required></textarea>
+          <div class="composer-bottom"><span id="composerHint">Enter — отправить · Shift + Enter — новая строка</span><button id="sendButton" type="submit" class="send-button" aria-label="Отправить сообщение">↑</button></div>
+        </div>
+      </form>
+      <div class="conversation-foot">BazaM — пространство для общения <span>Будь на связи.</span></div>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <div id="profileModal" class="modal-backdrop hidden">
+    <section class="modal-card">
+      <div class="modal-header"><div><span class="modal-eyebrow">PERSONAL SPACE</span><h2>Настройки профиля</h2></div><button id="profileClose" class="modal-close">×</button></div>
+      <form id="profileForm" class="modal-form">
+        <div class="avatar-editor"><div id="profileAvatar"></div><div class="avatar-editor-copy"><strong id="profileName">Имя</strong><small id="profileTag">@username</small><label class="upload-button" for="avatarFile">Изменить аватар</label><input id="avatarFile" type="file" accept="image/png,image/jpeg,image/webp" hidden></div></div>
+        <div id="avatarPreview" class="avatar-preview"></div>
+        <label>Имя<input id="editDisplayName" maxlength="40" required></label>
+        <label>Юзернейм<input id="editUsername" maxlength="24" required></label>
+        <label>О себе<textarea id="editBio" maxlength="120" rows="3" placeholder="Немного о тебе..."></textarea></label>
+        <div id="profileError" class="error-box hidden"></div>
+        <button class="primary-btn" type="submit">Сохранить изменения <span>↗</span></button>
+      </form>
+    </section>
+  </div>
+
+  <div id="newChatModal" class="modal-backdrop hidden">
+    <section class="modal-card compact-modal">
+      <div class="modal-header"><div><span class="modal-eyebrow">NEW CONVERSATION</span><h2>Новый диалог</h2></div><button id="newChatClose" class="modal-close" data-close-modal="newChatModal">×</button></div>
+      <label>Найти пользователя<input id="userSearch" placeholder="Имя или @username" autocomplete="off"></label>
+      <div id="userResults" class="user-results"><p class="muted">Найди собеседника по имени или юзернейму.</p></div>
+    </section>
+  </div>
+
+  <div id="roomModal" class="modal-backdrop hidden">
+    <section class="modal-card compact-modal">
+      <div class="modal-header"><div><span class="modal-eyebrow">BUILD COMMUNITY</span><h2 id="roomModalTitle">Новое сообщество</h2></div><button class="modal-close" data-close-modal="roomModal">×</button></div>
+      <form id="roomForm" class="modal-form">
+        <input id="roomType" type="hidden" value="group">
+        <label>Название<input id="roomTitle" maxlength="60" placeholder="Например, Baza Team" required></label>
+        <label>Описание<textarea id="roomDescription" maxlength="300" rows="3" placeholder="О чём это сообщество?"></textarea></label>
+        <div id="roomError" class="error-box hidden"></div>
+        <button class="primary-btn" type="submit">Создать <span>↗</span></button>
+      </form>
+    </section>
+  </div>
+
+  <div id="inviteModal" class="modal-backdrop hidden">
+    <section class="modal-card compact-modal">
+      <div class="modal-header"><div><span class="modal-eyebrow">COMMUNITY</span><h2>Добавить участника</h2></div><button class="modal-close" data-close-modal="inviteModal">×</button></div>
+      <label>Юзернейм пользователя<input id="inviteUsername" placeholder="@username"></label>
+      <button id="inviteSubmit" class="primary-btn modal-action">Добавить в чат <span>↗</span></button>
+    </section>
+  </div>
+
+  <div id="searchModal" class="modal-backdrop hidden">
+    <section class="modal-card compact-modal">
+      <div class="modal-header"><div><span class="modal-eyebrow">SEARCH</span><h2>Результаты поиска</h2></div><button id="searchClose" class="modal-close">×</button></div>
+      <div id="searchResults" class="search-results"></div>
+    </section>
+  </div>
+
+  <div id="incomingModal" class="modal-backdrop hidden">
+    <section class="call-incoming-card">
+      <div class="incoming-pulse"></div><div id="incomingAvatar" class="incoming-avatar"></div>
+      <span class="modal-eyebrow">INCOMING CALL</span><h2 id="incomingCaller">Пользователь</h2><p id="incomingMode">Аудиозвонок</p>
+      <div class="incoming-actions"><button id="rejectCallBtn" class="call-reject">Отклонить</button><button id="acceptCallBtn" class="call-accept">Ответить</button></div>
+    </section>
+  </div>
+
+  <div id="callModal" class="modal-backdrop hidden">
+    <section class="call-window">
+      <div class="call-window-top"><div><span class="modal-eyebrow">BAZAM CALL</span><h2 id="callPeerName">Звонок</h2><p id="callStatus">Подключение…</p></div><span class="call-live-mark"><i></i> LIVE</span></div>
+      <div class="call-stage"><div id="callVoiceAvatar" class="call-voice-avatar"></div><video id="remoteVideo" class="remote-video hidden" autoplay playsinline></video><video id="localVideo" class="local-video hidden" autoplay playsinline muted></video></div>
+      <div class="call-controls"><button id="muteBtn" class="call-control">Микрофон</button><button id="cameraBtn" class="call-control">Камера</button><button id="hangupBtn" class="call-hangup">Завершить</button></div>
+      <p class="call-footnote">Качество соединения зависит от сети и доступности устройств.</p>
+    </section>
+  </div>
+</body>
 </html>
