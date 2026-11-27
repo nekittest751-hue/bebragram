@@ -1,100 +1,42 @@
-# Бебраграмм (Bebragram)
+# BazaM Messenger
 
-Телеграм-подобный мессенджер с бобровым интерфейсом.
+BazaM is a responsive web messenger built with Node.js, Express, PostgreSQL and vanilla HTML/CSS/JavaScript.
 
-Что уже есть:
-- регистрация и вход
-- личные сообщения
-- группы
-- каналы
-- служба поддержки
-- realtime без `ws` через SSE
-- один Node/Express сервис: и API, и фронт в одном приложении
+## Features
+- Account registration and login with hashed passwords and HTTP-only session cookies
+- Editable profile: display name, username, short bio and avatar
+- Direct messages with near-real-time updates via Server-Sent Events (SSE)
+- Public groups and channels, discovery and invitations
+- Message search, edit and delete
+- One-to-one audio and video calls using WebRTC, with HTTP/SSE signaling
+- Responsive dark interface for desktop and mobile
+- No WebSocket dependency
+
+## Stack
+- Node.js 20+
+- Express
 - PostgreSQL
+- bcryptjs + JWT cookies
+- WebRTC + STUN
+- SSE for updates and call notifications
 
-## Стек
-- Node.js + Express
-- PostgreSQL (`pg`)
-- SSE (Server-Sent Events) вместо WebSocket
-- HTML/CSS/Vanilla JS на фронте
+## Local development
+1. Create a PostgreSQL database.
+2. Copy `.env.example` to `.env` and set `DATABASE_URL` and `JWT_SECRET`.
+3. Install dependencies with `npm install`.
+4. Start with `npm start`.
+5. Open `http://localhost:3000`.
 
-## Быстрый старт локально
+## Environment
+- `PORT`: HTTP port (Render injects this automatically)
+- `DATABASE_URL`: PostgreSQL connection string
+- `JWT_SECRET`: random secret, at least 32 characters in production
+- `COOKIE_NAME`: session cookie name (defaults to `bazam_token`)
 
-```bash
-cp .env.example .env
-npm install
-npm start
-```
+## Render
+This repo includes a `render.yaml` Blueprint for a single Node web service and PostgreSQL database in Frankfurt. Review the plan before applying it.
 
-После этого открой:
+Free Render web services spin down after inactivity. Free Render Postgres expires 30 days after creation. Use a paid persistent database for real user conversations before inviting people to use the service.
 
-```bash
-http://localhost:3000
-```
-
-## Что нужно в `.env`
-
-```env
-PORT=3000
-DATABASE_URL=postgres://postgres:postgres@localhost:5432/bebragram
-JWT_SECRET=change_me_super_secret
-COOKIE_NAME=bebragram_token
-APP_URL=http://localhost:3000
-```
-
-## Деплой на Koyeb + Neon
-
-Рекомендуемый бесплатный вариант:
-1. создаешь PostgreSQL в Neon
-2. берешь строку подключения `DATABASE_URL`
-3. заливаешь проект на GitHub
-4. создаешь Web Service на Koyeb из GitHub-репозитория
-5. добавляешь переменные окружения:
-   - `DATABASE_URL`
-   - `JWT_SECRET`
-   - `COOKIE_NAME=bebragram_token`
-   - `APP_URL=https://твой-сервис.koyeb.app`
-6. деплоишь сервис
-
-Важно: для удаленной PostgreSQL в проекте уже включен SSL, поэтому приложение подходит для Neon/Koyeb.
-
-## Как это работает без `ws`
-
-Вместо WebSocket используется `EventSource` / Server-Sent Events:
-- фронт подписывается на `/api/stream`
-- сервер пушит событие `refresh`
-- клиент обновляет список чатов и сообщения
-
-Это проще для первого деплоя и хорошо подходит для MVP-мессенджера.
-
-## Ограничения текущего MVP
-
-Сейчас это хороший старт, но не полный клон Telegram.
-Что еще можно добавить потом:
-- аватарки
-- поиск по сообщениям
-- непрочитанные сообщения
-- роли админов в группах
-- вложения и файлы
-- ответы/реплаи
-- редактирование и удаление сообщений
-- push-уведомления
-- пагинацию истории
-- отдельный кабинет поддержки
-
-## Структура
-
-```text
-bebragram/
-  package.json
-  .gitignore
-  render.yaml
-  .env.example
-  README.md
-  src/
-    server.js
-  public/
-    index.html
-    styles.css
-    app.js
-```
+## Calls
+Calls are currently one-to-one and require browser permission for microphone/camera. The application uses a public STUN server. Some networks require a TURN relay, which is not included in this MVP. Group calls are not implemented yet.
