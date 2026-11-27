@@ -1,425 +1,70 @@
-const state = {
-  user: null,
-  chats: [],
-  explore: [],
-  activeChatId: null,
-  activeChat: null,
-  eventSource: null,
-};
-
-const authView = document.getElementById('authView');
-const appView = document.getElementById('appView');
-const authError = document.getElementById('authError');
-const toast = document.getElementById('toast');
-const chatList = document.getElementById('chatList');
-const exploreList = document.getElementById('exploreList');
-const userName = document.getElementById('userName');
-const userTag = document.getElementById('userTag');
-const chatTitle = document.getElementById('chatTitle');
-const chatMeta = document.getElementById('chatMeta');
-const chatBadge = document.getElementById('chatBadge');
-const messagesBox = document.getElementById('messages');
-const composer = document.getElementById('composer');
-const composerHint = document.getElementById('composerHint');
-
-async function api(url, options = {}) {
-  const response = await fetch(url, {
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-    ...options,
-  });
-
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(data.error || 'Ошибка запроса');
-  }
-  return data;
-}
-
-function showAuthError(message) {
-  authError.textContent = message;
-  authError.classList.remove('hidden');
-}
-
-function clearAuthError() {
-  authError.textContent = '';
-  authError.classList.add('hidden');
-}
-
-function showToast(message) {
-  toast.textContent = message;
-  toast.classList.remove('hidden');
-  clearTimeout(showToast.timer);
-  showToast.timer = setTimeout(() => toast.classList.add('hidden'), 2600);
-}
-
-function switchTab(tab) {
-  document.querySelectorAll('.tab').forEach((button) => {
-    button.classList.toggle('active', button.dataset.tab === tab);
-  });
-  document.getElementById('loginForm').classList.toggle('active', tab === 'login');
-  document.getElementById('registerForm').classList.toggle('active', tab === 'register');
-  clearAuthError();
-}
-
-function formatDate(value) {
-  if (!value) return '';
-  const date = new Date(value);
-  return new Intl.DateTimeFormat('ru-RU', {
-    hour: '2-digit',
-    minute: '2-digit',
-    day: '2-digit',
-    month: '2-digit',
-  }).format(date);
-}
-
-function typeLabel(type) {
-  if (type === 'dm') return 'ЛС';
-  if (type === 'group') return 'Группа';
-  if (type === 'channel') return 'Канал';
-  if (type === 'support') return 'Поддержка';
-  return 'Чат';
-}
-
-function renderChats() {
-  if (!state.chats.length) {
-    chatList.innerHTML = '<div class="chat-item"><strong>Пока пусто</strong><p>Создай диалог, группу, канал или открой поддержку.</p></div>';
-    return;
-  }
-
-  chatList.innerHTML = state.chats
-    .map((chat) => `
-      <button class="chat-item ${chat.id === state.activeChatId ? 'active' : ''}" data-chat-id="${chat.id}">
-        <div class="chat-item-header">
-          <strong>${escapeHtml(chat.title || 'Без названия')}</strong>
-          <span class="type-chip">${typeLabel(chat.type)}</span>
-        </div>
-        <p>${escapeHtml(chat.subtitle || '')}</p>
-        <p>${escapeHtml(chat.last_message || 'Сообщений пока нет')}</p>
-      </button>
-    `)
-    .join('');
-
-  chatList.querySelectorAll('[data-chat-id]').forEach((button) => {
-    button.addEventListener('click', () => openChat(Number(button.dataset.chatId)));
-  });
-}
-
-function renderExplore() {
-  if (!state.explore.length) {
-    exploreList.innerHTML = '<div class="explore-item"><strong>Пока ничего нет</strong><p>Создай публичную группу или канал — они появятся здесь.</p></div>';
-    return;
-  }
-
-  exploreList.innerHTML = state.explore
-    .map((item) => `
-      <div class="explore-item">
-        <div class="explore-top">
-          <div>
-            <strong>${escapeHtml(item.title)}</strong>
-            <p>${typeLabel(item.type)} · участников: ${item.members_count}</p>
-          </div>
-          ${item.joined ? '<span class="type-chip">Внутри</span>' : `<button class="secondary-btn join-btn" data-join-id="${item.id}">Вступить</button>`}
-        </div>
-      </div>
-    `)
-    .join('');
-
-  exploreList.querySelectorAll('.join-btn').forEach((button) => {
-    button.addEventListener('click', async () => {
-      try {
-        await api(`/api/chats/${button.dataset.joinId}/join`, { method: 'POST' });
-        await refreshSidebar();
-        await openChat(Number(button.dataset.joinId));
-        showToast('Ты вступил в чат');
-      } catch (error) {
-        showToast(error.message);
-      }
-    });
-  });
-}
-
-async function refreshSidebar() {
-  const [{ chats }, { items }] = await Promise.all([
-    api('/api/chats'),
-    api('/api/explore'),
-  ]);
-  state.chats = chats;
-  state.explore = items;
-  renderChats();
-  renderExplore();
-
-  if (state.activeChatId && !state.chats.some((chat) => chat.id === state.activeChatId)) {
-    state.activeChatId = null;
-    state.activeChat = null;
-  }
-}
-
-function renderMessages(messages) {
-  if (!messages.length) {
-    messagesBox.classList.add('empty-state');
-    messagesBox.innerHTML = `
-      <div class="empty-content">
-        <div class="logo large">🪵</div>
-        <h3>Пока пусто</h3>
-        <p>Отправь первое сообщение в этот чат.</p>
-      </div>
-    `;
-    return;
-  }
-
-  messagesBox.classList.remove('empty-state');
-  messagesBox.innerHTML = messages
-    .map((message) => {
-      const mine = message.sender_id === state.user.id;
-      const system = message.sender_id == null;
-      return `
-        <article class="message ${mine ? 'mine' : ''} ${system ? 'system' : ''}">
-          <div class="message-top">
-            <span class="message-author">${system ? 'Система Бебраграмма' : escapeHtml(message.sender_name || message.sender_username || 'Пользователь')}</span>
-            <span class="message-time">${formatDate(message.created_at)}</span>
-          </div>
-          <div class="message-body">${escapeHtml(message.body)}</div>
-        </article>
-      `;
-    })
-    .join('');
-
-  messagesBox.scrollTop = messagesBox.scrollHeight;
-}
-
-async function openChat(chatId) {
-  try {
-    state.activeChatId = chatId;
-    renderChats();
-    const { chat, messages } = await api(`/api/chats/${chatId}/messages`);
-    state.activeChat = chat;
-
-    const sidebarChat = state.chats.find((item) => item.id === chatId);
-    chatTitle.textContent = sidebarChat?.title || chat.title || 'Чат';
-    chatMeta.textContent = sidebarChat?.subtitle || typeLabel(chat.type);
-    chatBadge.textContent = typeLabel(chat.type);
-    chatBadge.classList.remove('hidden');
-
-    composer.classList.remove('hidden');
-    composer.querySelector('textarea').disabled = !chat.can_post;
-    composer.querySelector('button').disabled = !chat.can_post;
-    composerHint.textContent = chat.can_post
-      ? 'Отправка сообщения в этот чат'
-      : 'В этом канале писать может только владелец или админ';
-
-    renderMessages(messages);
-  } catch (error) {
-    showToast(error.message);
-  }
-}
-
-function showApp() {
-  authView.classList.add('hidden');
-  appView.classList.remove('hidden');
-  userName.textContent = state.user.display_name;
-  userTag.textContent = `@${state.user.username}`;
-}
-
-function showAuth() {
-  authView.classList.remove('hidden');
-  appView.classList.add('hidden');
-  state.user = null;
-  state.activeChatId = null;
-  state.activeChat = null;
-  if (state.eventSource) {
-    state.eventSource.close();
-    state.eventSource = null;
-  }
-}
-
-function connectStream() {
-  if (state.eventSource) state.eventSource.close();
-  const stream = new EventSource('/api/stream');
-  state.eventSource = stream;
-
-  stream.addEventListener('refresh', async () => {
-    try {
-      await refreshSidebar();
-      if (state.activeChatId) {
-        await openChat(state.activeChatId);
-      }
-    } catch {
-      // ignore transient refresh failures
-    }
-  });
-
-  stream.onerror = () => {
-    setTimeout(() => {
-      if (state.user) connectStream();
-    }, 3000);
-  };
-}
-
-async function bootstrap() {
-  try {
-    const { user } = await api('/api/me');
-    state.user = user;
-    showApp();
-    await refreshSidebar();
-    connectStream();
-    if (state.chats[0]) {
-      await openChat(state.chats[0].id);
-    }
-  } catch {
-    showAuth();
-  }
-}
-
-function escapeHtml(value) {
-  return String(value)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#039;');
-}
-
-document.querySelectorAll('.tab').forEach((button) => {
-  button.addEventListener('click', () => switchTab(button.dataset.tab));
-});
-
-document.getElementById('loginForm').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  clearAuthError();
-  try {
-    const form = new FormData(event.currentTarget);
-    const { user } = await api('/api/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({
-        username: form.get('username'),
-        password: form.get('password'),
-      }),
-    });
-    state.user = user;
-    showApp();
-    await refreshSidebar();
-    connectStream();
-    if (state.chats[0]) await openChat(state.chats[0].id);
-    event.currentTarget.reset();
-  } catch (error) {
-    showAuthError(error.message);
-  }
-});
-
-document.getElementById('registerForm').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  clearAuthError();
-  try {
-    const form = new FormData(event.currentTarget);
-    const { user } = await api('/api/auth/register', {
-      method: 'POST',
-      body: JSON.stringify({
-        displayName: form.get('displayName'),
-        username: form.get('username'),
-        password: form.get('password'),
-      }),
-    });
-    state.user = user;
-    showApp();
-    await refreshSidebar();
-    connectStream();
-    if (state.chats[0]) await openChat(state.chats[0].id);
-    event.currentTarget.reset();
-  } catch (error) {
-    showAuthError(error.message);
-  }
-});
-
-document.getElementById('logoutBtn').addEventListener('click', async () => {
-  await api('/api/auth/logout', { method: 'POST' });
-  showAuth();
-  switchTab('login');
-  showToast('Ты вышел из аккаунта');
-});
-
-document.getElementById('refreshBtn').addEventListener('click', async () => {
-  await refreshSidebar();
-  if (state.activeChatId) await openChat(state.activeChatId);
-  showToast('Список обновлен');
-});
-
-document.getElementById('supportBtn').addEventListener('click', async () => {
-  try {
-    const { chatId } = await api('/api/chats/support', { method: 'POST' });
-    await refreshSidebar();
-    await openChat(chatId);
-  } catch (error) {
-    showToast(error.message);
-  }
-});
-
-document.getElementById('dmForm').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  try {
-    const form = new FormData(event.currentTarget);
-    const { chatId } = await api('/api/chats/dm', {
-      method: 'POST',
-      body: JSON.stringify({ username: form.get('username') }),
-    });
-    event.currentTarget.reset();
-    await refreshSidebar();
-    await openChat(chatId);
-    showToast('Диалог открыт');
-  } catch (error) {
-    showToast(error.message);
-  }
-});
-
-document.getElementById('groupForm').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  try {
-    const form = new FormData(event.currentTarget);
-    const { chatId } = await api('/api/chats/group', {
-      method: 'POST',
-      body: JSON.stringify({ title: form.get('title') }),
-    });
-    event.currentTarget.reset();
-    await refreshSidebar();
-    await openChat(chatId);
-    showToast('Группа создана');
-  } catch (error) {
-    showToast(error.message);
-  }
-});
-
-document.getElementById('channelForm').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  try {
-    const form = new FormData(event.currentTarget);
-    const { chatId } = await api('/api/chats/channel', {
-      method: 'POST',
-      body: JSON.stringify({ title: form.get('title') }),
-    });
-    event.currentTarget.reset();
-    await refreshSidebar();
-    await openChat(chatId);
-    showToast('Канал создан');
-  } catch (error) {
-    showToast(error.message);
-  }
-});
-
-composer.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  if (!state.activeChatId) return;
-
-  const textarea = composer.querySelector('textarea');
-  try {
-    await api(`/api/chats/${state.activeChatId}/messages`, {
-      method: 'POST',
-      body: JSON.stringify({ body: textarea.value }),
-    });
-    textarea.value = '';
-    await openChat(state.activeChatId);
-    await refreshSidebar();
-  } catch (error) {
-    showToast(error.message);
-  }
-});
-
+const state={user:null,chats:[],explore:[],activeChatId:null,activeChat:null,eventSource:null,call:null,callPoll:null,signalCursor:0,localStream:null,remoteStream:null,peer:null,queuedIce:[],handlingSignals:false,seenIncoming:new Set()};
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const authView=$('#authView'),appView=$('#appView'),chatList=$('#chatList'),exploreList=$('#exploreList'),messagesBox=$('#messages'),composer=$('#composer'),toast=$('#toast');
+async function api(url,options={}){const response=await fetch(url,{credentials:'same-origin',headers:{'Content-Type':'application/json',...(options.headers||{})},...options});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'Ошибка запроса');return data;}
+function esc(v){return String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#039;");}
+function toastMessage(message){toast.textContent=message;toast.classList.remove('hidden');clearTimeout(toastMessage.timer);toastMessage.timer=setTimeout(()=>toast.classList.add('hidden'),2800);}
+function initials(name){return String(name||'B').trim().split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase()||'B';}
+function avatar(name,data,size){return '<span class="avatar '+(size||'')+'" '+(data?'style="background-image:url('+esc(data)+')"':'')+'>'+(data?'':esc(initials(name)))+'</span>';}
+function label(type){return ({dm:'Личный чат',group:'Группа',channel:'Канал',support:'Поддержка'})[type]||'Чат';}
+function time(value){return value?new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit'}).format(new Date(value)):'';}
+function date(value){return value?new Date(value).toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'}):'';}
+function modal(id,show){const el=document.getElementById(id);if(el)el.classList.toggle('hidden',!show);}
+function closeModals(){$$('.modal-backdrop').forEach(x=>x.classList.add('hidden'));}
+function switchAuth(tab){$$('[data-auth-tab]').forEach(x=>x.classList.toggle('active',x.dataset.authTab===tab));$('#loginForm').classList.toggle('hidden',tab!=='login');$('#registerForm').classList.toggle('hidden',tab!=='register');$('#authError').classList.add('hidden');}
+function renderMe(){if(!state.user)return;$('#userName').textContent=state.user.display_name;$('#userTag').textContent='@'+state.user.username;$('#userAvatar').outerHTML=avatar(state.user.display_name,state.user.avatar_data,'avatar-small').replace('<span ','<span id="userAvatar" ');$('#profileName').textContent=state.user.display_name;$('#profileTag').textContent='@'+state.user.username;$('#profileBio').textContent=state.user.bio||'Расскажите о себе';$('#profileAvatar').innerHTML=avatar(state.user.display_name,state.user.avatar_data,'avatar-xl');}
+function renderChats(){if(!state.chats.length){chatList.innerHTML='<div class="empty-list"><span class="empty-symbol">✳</span><strong>Пока тихо</strong><p>Найди пользователя или создай новый чат.</p></div>';return;}chatList.innerHTML=state.chats.map(c=>{const title=c.title||'Без названия';const preview=c.last_message||(c.type==='channel'?'Публикаций пока нет':'Начните общение');const icon=c.type==='dm'?avatar(title,c.avatar_data):'<span class="avatar avatar-icon">'+(c.type==='channel'?'◉':c.type==='group'?'◎':'✦')+'</span>';return '<button class="chat-row '+(Number(c.id)===Number(state.activeChatId)?'active':'')+'" data-chat-id="'+c.id+'">'+icon+'<span class="chat-row-body"><span class="chat-row-top"><strong>'+esc(title)+'</strong><time>'+time(c.last_message_at)+'</time></span><span class="chat-row-preview">'+esc(preview)+'</span></span></button>';}).join('');$$('[data-chat-id]',chatList).forEach(b=>b.addEventListener('click',()=>openChat(Number(b.dataset.chatId))));}
+function renderExplore(){if(!state.explore.length){exploreList.innerHTML='<p class="muted small-pad">Публичные группы и каналы появятся здесь.</p>';return;}exploreList.innerHTML=state.explore.map(c=>'<div class="explore-row"><span class="avatar avatar-icon">'+(c.type==='channel'?'◉':'◎')+'</span><div class="explore-info"><strong>'+esc(c.title)+'</strong><small>'+label(c.type)+' · '+c.members_count+' участников</small></div>'+(c.joined?'<span class="joined-label">Вступил</span>':'<button class="join-button" data-join-id="'+c.id+'">Вступить</button>')+'</div>').join('');$$('[data-join-id]',exploreList).forEach(b=>b.addEventListener('click',async()=>{try{await api('/api/chats/'+b.dataset.joinId+'/join',{method:'POST'});await refreshSidebar();await openChat(Number(b.dataset.joinId));toastMessage('Ты вступил в сообщество');}catch(e){toastMessage(e.message);}}));}
+async function refreshSidebar(){const data=await Promise.all([api('/api/chats'),api('/api/explore')]);state.chats=data[0].chats;state.explore=data[1].items;renderChats();renderExplore();if(state.activeChatId&&!state.chats.some(c=>Number(c.id)===Number(state.activeChatId))){state.activeChatId=null;state.activeChat=null;renderChatEmpty();}}
+function renderChatEmpty(){$('#chatTitle').textContent='BazaM';$('#chatSubtitle').textContent='Выбери диалог, чтобы начать общение';$('#chatBadge').classList.add('hidden');$('#chatAvatar').innerHTML='<span class="avatar avatar-large">B</span>';$('#chatActions').classList.add('hidden');composer.classList.add('hidden');messagesBox.classList.add('empty-state');messagesBox.innerHTML='<div class="welcome-state"><div class="welcome-orb">B</div><h2>Твоя связь — без границ</h2><p>Личные сообщения, группы, каналы и звонки в одном месте.</p><span class="welcome-hint">BAZAM · STAY CONNECTED</span></div>';}
+function renderMessages(items){if(!items.length){messagesBox.classList.add('empty-state');messagesBox.innerHTML='<div class="empty-state-inner"><span class="empty-symbol">✳</span><strong>Первое сообщение</strong><p>Здесь появится ваша переписка.</p></div>';return;}messagesBox.classList.remove('empty-state');let previous='';messagesBox.innerHTML=items.map(m=>{const mine=Number(m.sender_id)===Number(state.user.id);const day=date(m.created_at);let divider='';if(day!==previous){divider='<div class="day-divider"><span>'+esc(day)+'</span></div>';previous=day;}return divider+'<article class="message '+(mine?'mine':'')+'" data-message-id="'+m.id+'">'+(!mine&&state.activeChat.type!=='dm'?'<div class="message-sender">'+esc(m.sender_name||'Участник')+'</div>':'')+'<div class="message-content">'+esc(m.body)+'</div><div class="message-meta"><time>'+time(m.created_at)+'</time>'+(m.edited_at?'<span>изменено</span>':'')+(mine?'<span class="message-check">✓✓</span>':'')+'</div>'+(mine?'<div class="message-tools"><button data-edit="'+m.id+'" title="Изменить">✎</button><button data-delete="'+m.id+'" title="Удалить">×</button></div>':'')+'</article>';}).join('');$$('[data-edit]',messagesBox).forEach(b=>b.addEventListener('click',()=>editMessage(Number(b.dataset.edit))));$$('[data-delete]',messagesBox).forEach(b=>b.addEventListener('click',()=>deleteMessage(Number(b.dataset.delete))));messagesBox.scrollTop=messagesBox.scrollHeight;}
+async function openChat(id){try{state.activeChatId=id;renderChats();const data=await api('/api/chats/'+id+'/messages');state.activeChat=data.chat;const side=state.chats.find(c=>Number(c.id)===Number(id));const title=side?.title||data.chat.title||'Чат';$('#chatTitle').textContent=title;$('#chatSubtitle').textContent=side?.subtitle||label(data.chat.type);$('#chatBadge').textContent=label(data.chat.type).toUpperCase();$('#chatBadge').classList.remove('hidden');$('#chatAvatar').innerHTML=data.chat.type==='dm'&&side?.avatar_data?avatar(title,side.avatar_data,'avatar-large'):'<span class="avatar avatar-large">'+(data.chat.type==='channel'?'◉':data.chat.type==='group'?'◎':data.chat.type==='support'?'✦':esc(initials(title)))+'</span>';$('#chatActions').classList.toggle('hidden',data.chat.type!=='dm');composer.classList.remove('hidden');$('#messageInput').disabled=!data.chat.can_post;$('#sendButton').disabled=!data.chat.can_post;$('#composerHint').textContent=data.chat.can_post?'Enter — отправить · Shift + Enter — новая строка':'В этом канале писать могут только администраторы';renderMessages(data.messages);if(innerWidth<=760)appView.classList.add('mobile-chat-open');}catch(e){toastMessage(e.message);}}
+async function editMessage(id){const article=$('[data-message-id="'+id+'"]');const old=article?.querySelector('.message-content')?.textContent||'';const value=prompt('Изменить сообщение:',old);if(value===null||value.trim()===old)return;try{await api('/api/messages/'+id,{method:'PATCH',body:JSON.stringify({body:value})});await openChat(state.activeChatId);}catch(e){toastMessage(e.message);}}
+async function deleteMessage(id){if(!confirm('Удалить это сообщение?'))return;try{await api('/api/messages/'+id,{method:'DELETE'});await openChat(state.activeChatId);}catch(e){toastMessage(e.message);}}
+function showApp(){authView.classList.add('hidden');appView.classList.remove('hidden');renderMe();}
+function showAuth(){authView.classList.remove('hidden');appView.classList.add('hidden');state.user=null;state.activeChatId=null;state.activeChat=null;if(state.eventSource)state.eventSource.close();state.eventSource=null;closeCallLocal();}
+function connectStream(){if(state.eventSource)state.eventSource.close();const stream=new EventSource('/api/stream');state.eventSource=stream;stream.addEventListener('refresh',async()=>{try{await refreshSidebar();if(state.activeChatId)await openChat(state.activeChatId);}catch{}});stream.addEventListener('incoming-call',e=>{const c=JSON.parse(e.data);if(!state.seenIncoming.has(c.id)&&!state.call)showIncomingCall(c);});stream.addEventListener('call-signal',()=>{if(state.call)pollCallSignals();});stream.addEventListener('profile-updated',e=>{const d=JSON.parse(e.data);if(d.user){state.user=d.user;renderMe();}});stream.onerror=()=>{if(state.user)setTimeout(()=>{if(state.user)connectStream();},4000);};}
+function showIncomingCall(c){state.seenIncoming.add(c.id);state.call={id:c.id,mode:c.mode,role:'callee',chatId:c.chat_id,status:'ringing',peerName:c.caller?.display_name||c.caller_name||'Пользователь',peerAvatar:c.caller?.avatar_data||c.caller_avatar||null};$('#incomingCaller').textContent=state.call.peerName;$('#incomingMode').textContent=c.mode==='video'?'Видеозвонок':'Аудиозвонок';$('#incomingAvatar').innerHTML=avatar(state.call.peerName,state.call.peerAvatar,'avatar-xl');modal('incomingModal',true);playTone();}
+let toneContext=null;
+function playTone(){stopTone();try{toneContext=new(window.AudioContext||window.webkitAudioContext)();const osc=toneContext.createOscillator(),gain=toneContext.createGain();osc.type='sine';osc.frequency.value=520;gain.gain.value=.035;osc.connect(gain);gain.connect(toneContext.destination);osc.start();state.toneOsc=osc;}catch{}}
+function stopTone(){if(state.toneOsc){try{state.toneOsc.stop();}catch{}state.toneOsc=null;}if(toneContext){toneContext.close().catch(()=>{});toneContext=null;}}
+async function getMedia(mode){if(!navigator.mediaDevices?.getUserMedia)throw new Error('Для звонков открой сайт по HTTPS и разреши доступ к микрофону.');return navigator.mediaDevices.getUserMedia({audio:true,video:mode==='video'?{width:{ideal:1280},height:{ideal:720}}:false});}
+function makePeer(){const peer=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});state.peer=peer;state.remoteStream=new MediaStream();$('#remoteVideo').srcObject=state.remoteStream;peer.ontrack=e=>{e.streams[0]?.getTracks().forEach(t=>state.remoteStream.addTrack(t));$('#remoteVideo').play().catch(()=>{});};peer.onicecandidate=e=>{if(e.candidate&&state.call)sendSignal('ice',e.candidate.toJSON()).catch(()=>{});};peer.onconnectionstatechange=()=>{$('#callStatus').textContent=({connected:'Соединение установлено',connecting:'Подключение…',disconnected:'Связь прервана',failed:'Не удалось соединиться',closed:'Звонок завершён'})[peer.connectionState]||'Вызов';};return peer;}
+async function sendSignal(kind,payload=null){if(!state.call)return;await api('/api/calls/'+state.call.id+'/signals',{method:'POST',body:JSON.stringify({kind,payload})});}
+function showCallWindow(){const video=state.call.mode==='video';$('#localVideo').srcObject=state.localStream;$('#localVideo').classList.toggle('hidden',!video);$('#remoteVideo').classList.toggle('hidden',!video);$('#callVoiceAvatar').classList.toggle('hidden',video);$('#callVoiceAvatar').innerHTML=avatar(state.call.peerName||$('#chatTitle').textContent,state.call.peerAvatar,'avatar-xl');modal('callModal',true);}
+async function startCall(mode){if(!state.activeChat||state.activeChat.type!=='dm')return;try{state.localStream=await getMedia(mode);const data=await api('/api/calls',{method:'POST',body:JSON.stringify({chatId:state.activeChatId,mode})});state.call={id:data.call.id,mode,role:'caller',chatId:state.activeChatId};state.signalCursor=0;state.queuedIce=[];state.call.peerName=$('#chatTitle').textContent;$('#callPeerName').textContent=state.call.peerName;$('#callStatus').textContent='Вызов…';showCallWindow();const peer=makePeer();state.localStream.getTracks().forEach(t=>peer.addTrack(t,state.localStream));const offer=await peer.createOffer();await peer.setLocalDescription(offer);await sendSignal('offer',offer);beginCallPolling();}catch(e){toastMessage(e.message);await endCall(false);}}
+async function acceptCall(){stopTone();modal('incomingModal',false);if(!state.call)return;try{state.localStream=await getMedia(state.call.mode);state.signalCursor=0;state.queuedIce=[];$('#callPeerName').textContent=state.call.peerName;$('#callStatus').textContent='Подключение…';showCallWindow();const peer=makePeer();state.localStream.getTracks().forEach(t=>peer.addTrack(t,state.localStream));beginCallPolling();await pollCallSignals();}catch(e){toastMessage(e.message);await endCall(true);}}
+function beginCallPolling(){clearInterval(state.callPoll);state.callPoll=setInterval(pollCallSignals,1200);}
+async function pollCallSignals(){if(!state.call||state.handlingSignals)return;state.handlingSignals=true;try{const data=await api('/api/calls/'+state.call.id+'/signals?after='+state.signalCursor);for(const s of data.signals){state.signalCursor=Math.max(state.signalCursor,Number(s.id));if(Number(s.sender_id)===Number(state.user.id))continue;if(s.kind==='offer'&&state.call.role==='callee'){await state.peer.setRemoteDescription(new RTCSessionDescription(s.payload));const answer=await state.peer.createAnswer();await state.peer.setLocalDescription(answer);await sendSignal('answer',answer);for(const c of state.queuedIce)await state.peer.addIceCandidate(new RTCIceCandidate(c));state.queuedIce=[];}else if(s.kind==='answer'&&state.call.role==='caller'&&!state.peer.currentRemoteDescription){await state.peer.setRemoteDescription(new RTCSessionDescription(s.payload));for(const c of state.queuedIce)await state.peer.addIceCandidate(new RTCIceCandidate(c));state.queuedIce=[];}else if(s.kind==='ice'){if(state.peer.remoteDescription)await state.peer.addIceCandidate(new RTCIceCandidate(s.payload));else state.queuedIce.push(s.payload);}else if(s.kind==='reject'||s.kind==='hangup'){toastMessage(s.kind==='reject'?'Звонок отклонён':'Собеседник завершил звонок');await endCall(false);return;}}if(data.status==='ended'&&state.call)await endCall(false);}catch(e){console.warn('Call signaling',e);}finally{state.handlingSignals=false;}}
+async function endCall(notify=true){stopTone();const active=state.call;clearInterval(state.callPoll);state.callPoll=null;if(notify&&active){try{await sendSignal('hangup');}catch{}}if(state.peer){state.peer.close();state.peer=null;}if(state.localStream)state.localStream.getTracks().forEach(t=>t.stop());if(state.remoteStream)state.remoteStream.getTracks().forEach(t=>t.stop());state.localStream=null;state.remoteStream=null;state.call=null;state.queuedIce=[];modal('callModal',false);modal('incomingModal',false);$('#remoteVideo').srcObject=null;$('#localVideo').srcObject=null;}
+function closeCallLocal(){clearInterval(state.callPoll);state.callPoll=null;if(state.peer)state.peer.close();if(state.localStream)state.localStream.getTracks().forEach(t=>t.stop());if(state.remoteStream)state.remoteStream.getTracks().forEach(t=>t.stop());state.peer=null;state.localStream=null;state.remoteStream=null;state.call=null;stopTone();}
+async function compressAvatar(file){if(!file.type.startsWith('image/'))throw new Error('Выбери изображение');if(file.size>5*1024*1024)throw new Error('Файл должен быть меньше 5 МБ');const raw=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(file);});const img=new Image();img.src=raw;await img.decode();const canvas=document.createElement('canvas'),scale=Math.min(1,512/Math.max(img.width,img.height));canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/webp',.82);}
+$('#avatarFile').addEventListener('change',async e=>{if(!e.target.files[0])return;try{const data=await compressAvatar(e.target.files[0]);$('#avatarPreview').innerHTML=avatar('Avatar',data,'avatar-xl');$('#avatarPreview').dataset.avatar=data;}catch(x){toastMessage(x.message);}});
+$('#profileBtn').addEventListener('click',()=>{ $('#editDisplayName').value=state.user.display_name||'';$('#editUsername').value=state.user.username||'';$('#editBio').value=state.user.bio||'';$('#avatarPreview').innerHTML=avatar(state.user.display_name,state.user.avatar_data,'avatar-xl');$('#avatarPreview').dataset.avatar='';$('#profileError').classList.add('hidden');modal('profileModal',true);});
+$('#profileForm').addEventListener('submit',async e=>{e.preventDefault();try{const p={displayName:$('#editDisplayName').value,username:$('#editUsername').value,bio:$('#editBio').value};const next=$('#avatarPreview').dataset.avatar;if(next)p.avatarData=next;else if(state.user.avatar_data)p.avatarData=state.user.avatar_data;const data=await api('/api/me',{method:'PATCH',body:JSON.stringify(p)});state.user=data.user;renderMe();modal('profileModal',false);toastMessage('Профиль сохранён');}catch(x){$('#profileError').textContent=x.message;$('#profileError').classList.remove('hidden');}});
+async function searchUsers(q){if(q.trim().length<2){$('#userResults').innerHTML='<p class="muted">Введи минимум 2 символа.</p>';return;}try{const data=await api('/api/users/search?q='+encodeURIComponent(q));$('#userResults').innerHTML=data.users.length?data.users.map(u=>'<button class="user-result" data-user="'+esc(u.username)+'">'+avatar(u.display_name,u.avatar_data)+'<span><strong>'+esc(u.display_name)+'</strong><small>@'+esc(u.username)+'</small></span><b>+</b></button>').join(''):'<p class="muted">Пользователи не найдены.</p>';$$('[data-user]',$('#userResults')).forEach(b=>b.addEventListener('click',async()=>{try{const d=await api('/api/chats/dm',{method:'POST',body:JSON.stringify({username:b.dataset.user})});modal('newChatModal',false);await refreshSidebar();await openChat(d.chatId);}catch(x){toastMessage(x.message);}}));}catch(x){$('#userResults').textContent=x.message;}}
+async function bootstrap(){try{const d=await api('/api/me');state.user=d.user;showApp();await refreshSidebar();connectStream();if(state.chats[0])await openChat(state.chats[0].id);else renderChatEmpty();}catch{showAuth();}}
+$$('[data-auth-tab]').forEach(b=>b.addEventListener('click',()=>switchAuth(b.dataset.authTab)));
+$('#loginForm').addEventListener('submit',async e=>{e.preventDefault();$('#authError').classList.add('hidden');const f=new FormData(e.currentTarget);try{const d=await api('/api/auth/login',{method:'POST',body:JSON.stringify({username:f.get('username'),password:f.get('password')})});state.user=d.user;showApp();await refreshSidebar();connectStream();if(state.chats[0])await openChat(state.chats[0].id);else renderChatEmpty();e.currentTarget.reset();}catch(x){$('#authError').textContent=x.message;$('#authError').classList.remove('hidden');}});
+$('#registerForm').addEventListener('submit',async e=>{e.preventDefault();$('#authError').classList.add('hidden');const f=new FormData(e.currentTarget);try{const d=await api('/api/auth/register',{method:'POST',body:JSON.stringify({displayName:f.get('displayName'),username:f.get('username'),password:f.get('password')})});state.user=d.user;showApp();await refreshSidebar();connectStream();if(state.chats[0])await openChat(state.chats[0].id);else renderChatEmpty();e.currentTarget.reset();}catch(x){$('#authError').textContent=x.message;$('#authError').classList.remove('hidden');}});
+$('#logoutBtn').addEventListener('click',async()=>{await api('/api/auth/logout',{method:'POST'});showAuth();switchAuth('login');toastMessage('Ты вышел из аккаунта');});
+$('#newChatBtn').addEventListener('click',()=>{ $('#userSearch').value='';$('#userResults').innerHTML='<p class="muted">Найди собеседника по имени или юзернейму.</p>';modal('newChatModal',true);});
+let searchTimer;$('#userSearch').addEventListener('input',e=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>searchUsers(e.target.value),250);});
+$('#createGroupBtn').addEventListener('click',()=>{ $('#roomType').value='group';$('#roomModalTitle').textContent='Новая группа';$('#roomTitle').value='';$('#roomDescription').value='';$('#roomError').classList.add('hidden');modal('roomModal',true);});
+$('#createChannelBtn').addEventListener('click',()=>{ $('#roomType').value='channel';$('#roomModalTitle').textContent='Новый канал';$('#roomTitle').value='';$('#roomDescription').value='';$('#roomError').classList.add('hidden');modal('roomModal',true);});
+$('#roomForm').addEventListener('submit',async e=>{e.preventDefault();const type=$('#roomType').value;try{const d=await api('/api/chats/'+type,{method:'POST',body:JSON.stringify({title:$('#roomTitle').value,description:$('#roomDescription').value})});modal('roomModal',false);await refreshSidebar();await openChat(d.chatId);toastMessage(type==='group'?'Группа создана':'Канал создан');}catch(x){$('#roomError').textContent=x.message;$('#roomError').classList.remove('hidden');}});
+$('#supportBtn').addEventListener('click',async()=>{try{const d=await api('/api/chats/support',{method:'POST'});await refreshSidebar();await openChat(d.chatId);}catch(x){toastMessage(x.message);}});
+$('#inviteBtn').addEventListener('click',()=>modal('inviteModal',true));
+$('#inviteSubmit').addEventListener('click',async()=>{const username=$('#inviteUsername').value.trim();try{await api('/api/chats/'+state.activeChatId+'/members',{method:'POST',body:JSON.stringify({username})});$('#inviteUsername').value='';modal('inviteModal',false);toastMessage('Участник добавлен');}catch(x){toastMessage(x.message);}});
+$('#audioCallBtn').addEventListener('click',()=>startCall('audio'));$('#videoCallBtn').addEventListener('click',()=>startCall('video'));$('#acceptCallBtn').addEventListener('click',acceptCall);$('#rejectCallBtn').addEventListener('click',async()=>{stopTone();if(state.call)try{await sendSignal('reject');}catch{}state.call=null;modal('incomingModal',false);});$('#hangupBtn').addEventListener('click',()=>endCall(true));
+$('#muteBtn').addEventListener('click',()=>{const t=state.localStream?.getAudioTracks()[0];if(!t)return;t.enabled=!t.enabled;$('#muteBtn').classList.toggle('control-active',!t.enabled);$('#muteBtn').textContent=t.enabled?'Микрофон':'Без звука';});
+$('#cameraBtn').addEventListener('click',()=>{const t=state.localStream?.getVideoTracks()[0];if(!t)return;t.enabled=!t.enabled;$('#cameraBtn').classList.toggle('control-active',!t.enabled);$('#cameraBtn').textContent=t.enabled?'Камера':'Камера выкл.';});
+$('#backToChats').addEventListener('click',()=>appView.classList.remove('mobile-chat-open'));
+$('#refreshBtn').addEventListener('click',async()=>{await refreshSidebar();if(state.activeChatId)await openChat(state.activeChatId);toastMessage('Обновлено');});
+$('#searchMessages').addEventListener('keydown',async e=>{if(e.key!=='Enter')return;const q=e.target.value.trim();if(q.length<2)return;try{const d=await api('/api/search/messages?q='+encodeURIComponent(q));$('#searchResults').innerHTML=d.messages.length?d.messages.map(m=>'<button class="search-result" data-result-chat="'+m.chat_id+'"><strong>'+esc(m.title||label(m.type))+'</strong><span>'+esc(m.body)+'</span><small>'+date(m.created_at)+'</small></button>').join(''):'<p class="muted">Ничего не найдено.</p>';modal('searchModal',true);$$('[data-result-chat]',$('#searchResults')).forEach(b=>b.addEventListener('click',async()=>{modal('searchModal',false);await openChat(Number(b.dataset.resultChat));}));}catch(x){toastMessage(x.message);}});
+composer.addEventListener('submit',async e=>{e.preventDefault();if(!state.activeChatId)return;const input=$('#messageInput'),body=input.value.trim();if(!body)return;input.disabled=true;try{await api('/api/chats/'+state.activeChatId+'/messages',{method:'POST',body:JSON.stringify({body})});input.value='';await openChat(state.activeChatId);await refreshSidebar();}catch(x){toastMessage(x.message);}finally{input.disabled=!state.activeChat?.can_post;input.focus();}});
+$('#messageInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();composer.requestSubmit();}});
+$$('[data-close-modal]').forEach(b=>b.addEventListener('click',()=>modal(b.dataset.closeModal,false)));
+$$('.modal-backdrop').forEach(b=>b.addEventListener('click',e=>{if(e.target===b)b.classList.add('hidden');}));
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModals();});
 bootstrap();
