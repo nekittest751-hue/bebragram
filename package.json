@@ -1,7 +1,7 @@
 {
-  "name": "bebragram",
+  "name": "bazam-messenger",
   "version": "1.0.0",
-  "description": "Telegram-like messenger with beaver UI, auth, chats, groups, channels and support. Uses Express + PostgreSQL + SSE (no ws).",
+  "description": "BazaM messenger with profiles, chats, groups, channels, search and WebRTC calls.",
   "main": "src/server.js",
   "type": "module",
   "scripts": {
